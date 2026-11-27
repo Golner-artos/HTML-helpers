@@ -1,0 +1,109 @@
+﻿@page
+@using Microsoft.AspNetCore.Http
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+@functions {
+    
+    [BindProperty]
+    public int? SelectedAnswer { get; set; }
+
+    public int CurrentIndex { get; set; }  
+    public int Score { get; set; }         
+    public bool IsFinished { get; set; }  
+    public int Total => QuizData.Questions.Count;
+
+    public void OnGet()
+    {
+        if (HttpContext.Session.GetInt32("index") == null)
+        {
+            HttpContext.Session.SetInt32("index", 0);
+            HttpContext.Session.SetInt32("score", 0);
+        }
+        Load();
+    }
+
+    public IActionResult OnPost()
+    {
+        var index = HttpContext.Session.GetInt32("index") ?? 0;
+        var score = HttpContext.Session.GetInt32("score") ?? 0;
+
+        if (index >= Total) return RedirectToPage();
+
+        if (SelectedAnswer is null || SelectedAnswer < 0 || SelectedAnswer > 3)
+        {
+            ModelState.AddModelError(nameof(SelectedAnswer), "Выберите вариант ответа");
+            Load();
+            return Page();
+        }
+
+        if (SelectedAnswer == QuizData.Questions[index].CorrectIndex) score++;
+        HttpContext.Session.SetInt32("index", index + 1);
+        HttpContext.Session.SetInt32("score", score);
+
+        return RedirectToPage();
+    }
+
+    public IActionResult OnPostRestart()
+    {
+        HttpContext.Session.SetInt32("index", 0);
+        HttpContext.Session.SetInt32("score", 0);
+        return RedirectToPage();
+    }
+
+    private void Load()
+    {
+        CurrentIndex = HttpContext.Session.GetInt32("index") ?? 0;
+        Score = HttpContext.Session.GetInt32("score") ?? 0;
+        IsFinished = CurrentIndex >= Total;
+    }
+}
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <title>Тест</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 12px; }
+        .answer { display: block; margin: 8px 0; padding: 8px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+        .answer:hover { background: #f2f2f2; }
+        button { padding: 8px 18px; margin-top: 12px; cursor: pointer; }
+        .error { color: #c00; }
+        .progress { color: #666; }
+    </style>
+</head>
+<body>
+    <h2>Тест по ASP.NET Core</h2>
+
+    @if (IsFinished)
+    {
+        <h3>Тест завершён</h3>
+        <p>Ваш результат: <b>@Score из @Total</b> (@(Score * 100 / Total)%)</p>
+
+        <form method="post" asp-page-handler="Restart">
+            <button type="submit">Пройти заново</button>
+        </form>
+    }
+    else
+    {
+        var question = QuizData.Questions[CurrentIndex];
+
+        <p class="progress">Вопрос @(CurrentIndex + 1) из @Total</p>
+        <h3>@question.Text</h3>
+
+        <form method="post">
+            @for (int i = 0; i < question.Answers.Length; i++)
+            {
+                <label class="answer">
+                    <input type="radio" asp-for="SelectedAnswer" value="@i" id="answer@(i)" />
+                    @question.Answers[i]
+                </label>
+            }
+
+            <span asp-validation-for="SelectedAnswer" class="error"></span>
+            <br />
+            <button type="submit">Ответить</button>
+        </form>
+    }
+</body>
+</html>
